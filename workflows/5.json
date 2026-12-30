@@ -1,0 +1,270 @@
+{
+  "id": "demoBooking00005",
+  "name": "DEMO 5 - Booking into the sales calendar",
+  "nodes": [
+    {
+      "id": "n49",
+      "name": "Note 48",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -66,
+        -306
+      ],
+      "parameters": {
+        "content": "## 5. Booking\nA free time is booked, the CRM moves on and both sides are told. A taken time offers other slots.",
+        "width": 640,
+        "height": 180,
+        "color": 4
+      }
+    },
+    {
+      "id": "n50",
+      "name": "Booking link clicked",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "demo/book",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "demo-book"
+    },
+    {
+      "id": "n51",
+      "name": "Calendar: book the slot",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:4010/calendar/book",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ contactId: $json.body.contactId, slot: $json.body.slot }) }}",
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "id": "n52",
+      "name": "Was it free?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c51",
+              "leftValue": "={{ $json.booked }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n53",
+      "name": "CRM: call booked",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        -90
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:4010/crm/stage",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ id: $('Booking link clicked').first().json.body.contactId, stage: 'Call booked', note: 'Booked ' + $json.slot }) }}",
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "id": "n54",
+      "name": "Confirm by SMS",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        -90
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:4010/sms",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ name: $('Calendar: book the slot').first().json.name, text: 'Your call is booked for ' + $('Calendar: book the slot').first().json.slot + '.' }) }}",
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "id": "n55",
+      "name": "Tell the sales rep",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        -90
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:4010/chat",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ channel: 'sales', text: 'New call booked: ' + $('Calendar: book the slot').first().json.name + ', ' + $('Calendar: book the slot').first().json.slot }) }}",
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "id": "n56",
+      "name": "Reply: booked",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        1320,
+        -90
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ booked: true }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "n57",
+      "name": "Reply: pick another time",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        660,
+        180
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ booked: false, alternatives: $json.alternatives }) }}",
+        "options": {
+          "responseCode": 409
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Booking link clicked": {
+      "main": [
+        [
+          {
+            "node": "Calendar: book the slot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calendar: book the slot": {
+      "main": [
+        [
+          {
+            "node": "Was it free?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Was it free?": {
+      "main": [
+        [
+          {
+            "node": "CRM: call booked",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply: pick another time",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CRM: call booked": {
+      "main": [
+        [
+          {
+            "node": "Confirm by SMS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Confirm by SMS": {
+      "main": [
+        [
+          {
+            "node": "Tell the sales rep",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tell the sales rep": {
+      "main": [
+        [
+          {
+            "node": "Reply: booked",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "demoErrors000007"
+  },
+  "pinData": {}
+}

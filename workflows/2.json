@@ -1,0 +1,326 @@
+{
+  "id": "demoQualify00002",
+  "name": "DEMO 2 - AI qualification and CRM",
+  "nodes": [
+    {
+      "id": "n11",
+      "name": "Note 10",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -66,
+        -342
+      ],
+      "parameters": {
+        "content": "## 2. Qualify and record\nA real AI model scores the lead and drafts the reply. Code checks its answer. The CRM is updated, never duplicated.",
+        "width": 640,
+        "height": 180,
+        "color": 4
+      }
+    },
+    {
+      "id": "n12",
+      "name": "Start",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "n13",
+      "name": "AI: score and draft",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:4010/ai/score",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ name: $json.name, message: $json.message, budget: $json.budget }) }}",
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "id": "n14",
+      "name": "Check the AI answer",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const lead = $('Start').first().json;\nconst ai = $json;\nconst text = [ai.sms, ai.subject, ai.email].join(' ');\nconst ok = ['hot', 'warm', 'junk'].includes(ai.tier) && Number.isFinite(ai.score)\n  && !/[$€£₹]|guarantee|discount|https?:|www[.]|\\[[^\\]]*\\]/i.test(text)\n  && (ai.tier !== 'hot' || (!!ai.sms && ai.sms.length <= 200 && !!ai.email));\nconst first = String(lead.name || '').split(' ')[0] || 'there';\n// An answer that fails these checks is replaced by a standard draft, and a person must approve it.\nreturn [{ json: { ...lead,\n  tier: ok ? ai.tier : 'hot',\n  score: ok ? ai.score : 0,\n  reason: ok ? ai.reason : 'No usable AI answer: a person should read this one',\n  sms: ok ? ai.sms : 'Hi ' + first + ', thanks for your enquiry. Can we arrange a short call?',\n  subject: ok ? ai.subject : 'Your enquiry',\n  draft: ok ? ai.email : 'Hi ' + first + ', thank you for getting in touch. When is a good time for a short call?' } }];"
+      }
+    },
+    {
+      "id": "n15",
+      "name": "CRM: create or update contact",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:4010/crm/upsert",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ name: $json.name, email: $json.email, phone: $json.phone, source: $json.source, campaign: $json.campaign, tier: $json.tier, score: $json.score, reason: $json.reason }) }}",
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "id": "n16",
+      "name": "Add CRM id",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const lead = $('Check the AI answer').first().json;\n// The AI can never write off someone already in the CRM as spam.\nconst tier = lead.tier === 'junk' && !$json.created ? 'warm' : lead.tier;\nreturn [{ json: { ...lead, tier, contactId: $json.id, isNew: $json.created } }];"
+      }
+    },
+    {
+      "id": "n17",
+      "name": "Hot lead?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c16",
+              "leftValue": "={{ $json.tier }}",
+              "rightValue": "hot",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n18",
+      "name": "Warm lead?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1320,
+        162
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c17",
+              "leftValue": "={{ $json.tier }}",
+              "rightValue": "warm",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n19",
+      "name": "Ask a person to approve",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1540,
+        -108
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "demoApprove00003",
+          "mode": "id"
+        },
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      }
+    },
+    {
+      "id": "n20",
+      "name": "Start gentle follow-up",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1540,
+        108
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "demoFollowUp0004",
+          "mode": "id"
+        },
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      }
+    },
+    {
+      "id": "n21",
+      "name": "CRM: mark as spam",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        324
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:4010/crm/stage",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ id: $json.contactId, stage: 'Spam: no follow-up', note: $json.reason }) }}",
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "AI: score and draft",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI: score and draft": {
+      "main": [
+        [
+          {
+            "node": "Check the AI answer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check the AI answer": {
+      "main": [
+        [
+          {
+            "node": "CRM: create or update contact",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CRM: create or update contact": {
+      "main": [
+        [
+          {
+            "node": "Add CRM id",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Add CRM id": {
+      "main": [
+        [
+          {
+            "node": "Hot lead?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hot lead?": {
+      "main": [
+        [
+          {
+            "node": "Ask a person to approve",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Warm lead?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Warm lead?": {
+      "main": [
+        [
+          {
+            "node": "Start gentle follow-up",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "CRM: mark as spam",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "demoErrors000007"
+  },
+  "pinData": {}
+}

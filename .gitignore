@@ -1,0 +1,14 @@
+node_modules/
+.next/
+out/
+dist/
+data/
+data.json
+.env*
+*.db
+*.sqlite*
+*.log
+admin-password.txt
+.cloudflare/
+.data/
+.DS_Store

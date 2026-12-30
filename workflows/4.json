@@ -1,0 +1,359 @@
+{
+  "id": "demoFollowUp0004",
+  "name": "DEMO 4 - Follow-up sequence",
+  "nodes": [
+    {
+      "id": "n37",
+      "name": "Note 36",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -66,
+        -306
+      ],
+      "parameters": {
+        "content": "## 4. Follow up until they book\nEvery step checks the CRM first, so someone who has booked is left alone.\nWaits are 15 seconds in this demo, days in real use.",
+        "width": 640,
+        "height": 180,
+        "color": 6
+      }
+    },
+    {
+      "id": "n38",
+      "name": "Start",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "n39",
+      "name": "Wait 1 day",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 15,
+        "unit": "seconds"
+      },
+      "webhookId": "wait-38"
+    },
+    {
+      "id": "n40",
+      "name": "CRM: check again",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "url": "=http://127.0.0.1:4010/crm/contact?id={{ $('Start').first().json.contactId }}",
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "id": "n41",
+      "name": "Booked already?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c40",
+              "leftValue": "={{ $json.stage }}",
+              "rightValue": "Call booked",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n42",
+      "name": "Follow-up email",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        90
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:4010/email",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ name: $json.name, text: 'Just checking in. Is this still something you want help with?' }) }}",
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "id": "n43",
+      "name": "Wait 3 days",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        90
+      ],
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 15,
+        "unit": "seconds"
+      },
+      "webhookId": "wait-42"
+    },
+    {
+      "id": "n44",
+      "name": "CRM: check once more",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        90
+      ],
+      "parameters": {
+        "url": "=http://127.0.0.1:4010/crm/contact?id={{ $('Start').first().json.contactId }}",
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "id": "n45",
+      "name": "Booked now?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1540,
+        90
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c44",
+              "leftValue": "={{ $json.stage }}",
+              "rightValue": "Call booked",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n46",
+      "name": "Last reminder SMS",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1760,
+        180
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:4010/sms",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ name: $json.name, text: 'Last note from us: reply any time if you would like a call.' }) }}",
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "id": "n47",
+      "name": "CRM: gone quiet",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1980,
+        180
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:4010/crm/stage",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ id: $('Start').first().json.contactId, stage: 'Gone quiet: review', note: 'Sequence finished with no booking' }) }}",
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "id": "n48",
+      "name": "Stop: they booked",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1100,
+        -125.99999999999999
+      ],
+      "parameters": {}
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Wait 1 day",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 1 day": {
+      "main": [
+        [
+          {
+            "node": "CRM: check again",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CRM: check again": {
+      "main": [
+        [
+          {
+            "node": "Booked already?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Booked already?": {
+      "main": [
+        [
+          {
+            "node": "Stop: they booked",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Follow-up email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Follow-up email": {
+      "main": [
+        [
+          {
+            "node": "Wait 3 days",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait 3 days": {
+      "main": [
+        [
+          {
+            "node": "CRM: check once more",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CRM: check once more": {
+      "main": [
+        [
+          {
+            "node": "Booked now?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Booked now?": {
+      "main": [
+        [
+          {
+            "node": "Stop: they booked",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Last reminder SMS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Last reminder SMS": {
+      "main": [
+        [
+          {
+            "node": "CRM: gone quiet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "demoErrors000007"
+  },
+  "pinData": {}
+}

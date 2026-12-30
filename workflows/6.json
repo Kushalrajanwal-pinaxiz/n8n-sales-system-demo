@@ -1,0 +1,228 @@
+{
+  "id": "demoReport000006",
+  "name": "DEMO 6 - Weekly performance report",
+  "nodes": [
+    {
+      "id": "n58",
+      "name": "Note 57",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -66,
+        -306
+      ],
+      "parameters": {
+        "content": "## 6. Weekly report\nEvery Monday: counts from the CRM, worked out by code, with a short written summary.",
+        "width": 640,
+        "height": 180,
+        "color": 7
+      }
+    },
+    {
+      "id": "n59",
+      "name": "Every Monday 9:00",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "triggerAtDay": [
+                1
+              ],
+              "triggerAtHour": 9
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "n60",
+      "name": "Run it now",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        216
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "demo/report-now",
+        "responseMode": "onReceived",
+        "options": {}
+      },
+      "webhookId": "demo-report-now"
+    },
+    {
+      "id": "n61",
+      "name": "Read CRM and calendar",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        108
+      ],
+      "parameters": {
+        "url": "http://127.0.0.1:4010/report/data",
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "id": "n62",
+      "name": "Work out the numbers",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        108
+      ],
+      "parameters": {
+        "jsCode": "const { contacts, bookings, messages } = $json;\nconst bySource = {};\nfor (const c of contacts) bySource[c.source] = (bySource[c.source] || 0) + 1;\nconst topSource = Object.entries(bySource).sort((a, b) => b[1] - a[1])[0]?.[0] || 'no source';\nreturn [{ json: { metrics: { leads: contacts.length, hot: contacts.filter(c => c.tier === 'hot').length, booked: bookings.length, messages: messages.filter(m => m.channel !== 'Team chat').length, bySource, topSource } } }];"
+      }
+    },
+    {
+      "id": "n63",
+      "name": "AI: write the summary",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        108
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:4010/ai/summary",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ metrics: $json.metrics }) }}",
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "id": "n64",
+      "name": "Save the report",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        108
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:4010/report/publish",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ metrics: $('Work out the numbers').first().json.metrics, summary: $json.summary }) }}",
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "id": "n65",
+      "name": "Send to the manager",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        108
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:4010/chat",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ channel: 'sales manager', text: 'Weekly report: ' + $('AI: write the summary').first().json.summary }) }}",
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    }
+  ],
+  "connections": {
+    "Every Monday 9:00": {
+      "main": [
+        [
+          {
+            "node": "Read CRM and calendar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run it now": {
+      "main": [
+        [
+          {
+            "node": "Read CRM and calendar",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read CRM and calendar": {
+      "main": [
+        [
+          {
+            "node": "Work out the numbers",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Work out the numbers": {
+      "main": [
+        [
+          {
+            "node": "AI: write the summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI: write the summary": {
+      "main": [
+        [
+          {
+            "node": "Save the report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save the report": {
+      "main": [
+        [
+          {
+            "node": "Send to the manager",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "demoErrors000007"
+  },
+  "pinData": {}
+}

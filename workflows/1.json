@@ -1,0 +1,273 @@
+{
+  "id": "demoIntake000001",
+  "name": "DEMO 1 - Lead intake (web form + Facebook Ads)",
+  "nodes": [
+    {
+      "id": "n1",
+      "name": "Note 0",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -66,
+        -261
+      ],
+      "parameters": {
+        "content": "## 1. Lead intake\nTwo sources, one clean format. A bad lead gets a clear answer and never reaches the CRM.\n**Demo with test data.**",
+        "width": 620,
+        "height": 180,
+        "color": 4
+      }
+    },
+    {
+      "id": "n2",
+      "name": "Website form",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "demo/web-lead",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "demo-web-lead"
+    },
+    {
+      "id": "n3",
+      "name": "Facebook Lead Ad",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        0,
+        251.99999999999997
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "demo/fb-lead",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "demo-fb-lead"
+    },
+    {
+      "id": "n4",
+      "name": "Read web form",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const b = $json.body || {};\nreturn [{ json: { source: 'Website form', campaign: '', name: b.name, email: b.email, phone: b.phone, message: b.message, budget: b.budget } }];"
+      }
+    },
+    {
+      "id": "n5",
+      "name": "Read Facebook fields",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        251.99999999999997
+      ],
+      "parameters": {
+        "jsCode": "const b = $json.body || {};\nconst f = Object.fromEntries((b.field_data || []).map(x => [x.name, x.values?.[0]]));\nreturn [{ json: { source: 'Facebook Ads', campaign: b.campaign_name || '', name: f.full_name, email: f.email, phone: f.phone_number, message: f.what_do_you_need, budget: f.budget } }];"
+      }
+    },
+    {
+      "id": "n6",
+      "name": "Clean and check lead",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        440,
+        125.99999999999999
+      ],
+      "parameters": {
+        "jsCode": "const l = $json;\nconst clean = v => String(v ?? '').trim();\nconst lead = { source: l.source, campaign: clean(l.campaign), name: clean(l.name).slice(0, 80), email: clean(l.email).toLowerCase(), phone: clean(l.phone).replace(/[^\\d+]/g, ''), message: clean(l.message).slice(0, 2000), budget: Number(l.budget) || 0 };\nconst problems = [];\nif (!lead.name) problems.push('name is missing');\nif (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(lead.email)) problems.push('email is not valid');\nif (!lead.message) problems.push('message is missing');\nreturn [{ json: { ...lead, valid: problems.length === 0, problems } }];"
+      }
+    },
+    {
+      "id": "n7",
+      "name": "Is the lead valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        125.99999999999999
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c6",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n8",
+      "name": "Reply: received",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: true }) }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "n9",
+      "name": "Reply: fix your details",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        880,
+        251.99999999999997
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ ok: false, problems: $json.problems }) }}",
+        "options": {
+          "responseCode": 400
+        }
+      }
+    },
+    {
+      "id": "n10",
+      "name": "Send to qualification",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1100,
+        0
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "demoQualify00002",
+          "mode": "id"
+        },
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Website form": {
+      "main": [
+        [
+          {
+            "node": "Read web form",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Facebook Lead Ad": {
+      "main": [
+        [
+          {
+            "node": "Read Facebook fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read web form": {
+      "main": [
+        [
+          {
+            "node": "Clean and check lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Facebook fields": {
+      "main": [
+        [
+          {
+            "node": "Clean and check lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clean and check lead": {
+      "main": [
+        [
+          {
+            "node": "Is the lead valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is the lead valid?": {
+      "main": [
+        [
+          {
+            "node": "Reply: received",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reply: fix your details",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reply: received": {
+      "main": [
+        [
+          {
+            "node": "Send to qualification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "demoErrors000007"
+  },
+  "pinData": {}
+}

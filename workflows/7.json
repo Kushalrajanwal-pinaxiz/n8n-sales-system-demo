@@ -1,0 +1,127 @@
+{
+  "id": "demoErrors000007",
+  "name": "DEMO 7 - Central error handler",
+  "nodes": [
+    {
+      "id": "n66",
+      "name": "Note 65",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -66,
+        -270
+      ],
+      "parameters": {
+        "content": "## 7. When something breaks\nEvery workflow reports here after three tries, so a failure is never silent.",
+        "width": 640,
+        "height": 180,
+        "color": 3
+      }
+    },
+    {
+      "id": "n67",
+      "name": "A workflow failed",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "n68",
+      "name": "Describe the failure",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const e = $json.execution || {};\nreturn [{ json: { workflow: $json.workflow?.name || 'unknown', step: e.lastNodeExecuted || 'unknown', error: String(e.error?.message || 'unknown error').split(' - ')[0].slice(0, 100) + ' (after retries)', url: e.url || '' } }];"
+      }
+    },
+    {
+      "id": "n69",
+      "name": "Save the alert",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:4010/alerts",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "id": "n70",
+      "name": "Warn the team",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:4010/chat",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ channel: 'sales', text: 'Workflow failed: ' + $('Describe the failure').first().json.workflow + ' at ' + $('Describe the failure').first().json.step }) }}",
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    }
+  ],
+  "connections": {
+    "A workflow failed": {
+      "main": [
+        [
+          {
+            "node": "Describe the failure",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Describe the failure": {
+      "main": [
+        [
+          {
+            "node": "Save the alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save the alert": {
+      "main": [
+        [
+          {
+            "node": "Warn the team",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}

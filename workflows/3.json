@@ -1,0 +1,453 @@
+{
+  "id": "demoApprove00003",
+  "name": "DEMO 3 - Human approval and first contact",
+  "nodes": [
+    {
+      "id": "n22",
+      "name": "Note 21",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -66,
+        -342
+      ],
+      "parameters": {
+        "content": "## 3. A person approves\nNothing is sent until someone clicks approve. No answer in time? The team is chased.",
+        "width": 660,
+        "height": 180,
+        "color": 5
+      }
+    },
+    {
+      "id": "n23",
+      "name": "Start",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {
+        "inputSource": "passthrough"
+      }
+    },
+    {
+      "id": "n24",
+      "name": "Post draft to team chat",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        220,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:4010/chat",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ channel: 'sales', name: $json.name, text: 'Hot lead ' + $json.name + ' (score ' + $json.score + '). Approve this reply? SMS: ' + $json.sms + ' Email: ' + $json.draft, approveUrl: $execution.resumeUrl + (String($execution.resumeUrl).includes('?') ? '&' : '?') + 'decision=approve', rejectUrl: $execution.resumeUrl + (String($execution.resumeUrl).includes('?') ? '&' : '?') + 'decision=reject' }) }}",
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "id": "n25",
+      "name": "Wait for a person",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        440,
+        0
+      ],
+      "parameters": {
+        "resume": "webhook",
+        "limitWaitTime": true,
+        "limitType": "afterTimeInterval",
+        "resumeAmount": 90,
+        "resumeUnit": "seconds",
+        "options": {}
+      },
+      "webhookId": "wait-24"
+    },
+    {
+      "id": "n26",
+      "name": "Read the decision",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        0
+      ],
+      "parameters": {
+        "jsCode": "return [{ json: { ...$('Start').first().json, decision: $json.query?.decision || 'no answer' } }];"
+      }
+    },
+    {
+      "id": "n27",
+      "name": "Approved?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c26",
+              "leftValue": "={{ $json.decision }}",
+              "rightValue": "approve",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n28",
+      "name": "Send SMS",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        -108
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:4010/sms",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ name: $json.name, text: $json.sms }) }}",
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "id": "n29",
+      "name": "Send email",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        -108
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:4010/email",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ name: $('Read the decision').first().json.name, text: $('Read the decision').first().json.draft }) }}",
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "id": "n30",
+      "name": "CRM: contacted",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        -108
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:4010/crm/stage",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ id: $('Read the decision').first().json.contactId, stage: 'Contacted', note: 'Approved reply sent by SMS and email' }) }}",
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "id": "n31",
+      "name": "Pass lead on",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1760,
+        -108
+      ],
+      "parameters": {
+        "jsCode": "return [{ json: $('Read the decision').first().json }];"
+      }
+    },
+    {
+      "id": "n32",
+      "name": "Start follow-up sequence",
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.2,
+      "position": [
+        1980,
+        -108
+      ],
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "demoFollowUp0004",
+          "mode": "id"
+        },
+        "options": {
+          "waitForSubWorkflow": false
+        }
+      }
+    },
+    {
+      "id": "n33",
+      "name": "Rejected?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1100,
+        162
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "c32",
+              "leftValue": "={{ $json.decision }}",
+              "rightValue": "reject",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "id": "n34",
+      "name": "CRM: needs manual reply",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        90
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:4010/crm/stage",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ id: $json.contactId, stage: 'Needs manual reply', note: 'Draft rejected' }) }}",
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "id": "n35",
+      "name": "CRM: waiting on team",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        288
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:4010/crm/stage",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ id: $('Read the decision').first().json.contactId, stage: 'Waiting on team', note: 'No answer to the approval request' }) }}",
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    },
+    {
+      "id": "n36",
+      "name": "Chase the team",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        288
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "http://127.0.0.1:4010/chat",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ channel: 'sales manager', text: 'Nobody has answered the hot lead ' + $json.name + '. Please check now.' }) }}",
+        "options": {}
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 1000
+    }
+  ],
+  "connections": {
+    "Start": {
+      "main": [
+        [
+          {
+            "node": "Post draft to team chat",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Post draft to team chat": {
+      "main": [
+        [
+          {
+            "node": "Wait for a person",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait for a person": {
+      "main": [
+        [
+          {
+            "node": "Read the decision",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read the decision": {
+      "main": [
+        [
+          {
+            "node": "Approved?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approved?": {
+      "main": [
+        [
+          {
+            "node": "Send SMS",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Rejected?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send SMS": {
+      "main": [
+        [
+          {
+            "node": "Send email",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send email": {
+      "main": [
+        [
+          {
+            "node": "CRM: contacted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CRM: contacted": {
+      "main": [
+        [
+          {
+            "node": "Pass lead on",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Pass lead on": {
+      "main": [
+        [
+          {
+            "node": "Start follow-up sequence",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chase the team": {
+      "main": [
+        [
+          {
+            "node": "CRM: waiting on team",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rejected?": {
+      "main": [
+        [
+          {
+            "node": "CRM: needs manual reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Chase the team",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "errorWorkflow": "demoErrors000007"
+  },
+  "pinData": {}
+}
