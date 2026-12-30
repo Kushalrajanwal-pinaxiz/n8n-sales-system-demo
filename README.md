@@ -1,5 +1,7 @@
 # n8n sales system (demo)
 
+**[Watch the demo video](https://youtu.be/hxsl2GcYSFI)**
+
 A demo with test data, not client work. Seven linked n8n workflows: lead capture, AI scoring, human approval
 of replies, follow-up, booking, a weekly report and failure handling.
 
